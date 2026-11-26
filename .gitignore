@@ -1,0 +1,14 @@
+# Local secrets & runtime artifacts (never commit)
+cred.xml
+cred.env
+*.cred
+*.rejected
+*.log
+*.tmp
+cacert.pem
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/

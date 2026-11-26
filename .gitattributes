@@ -1,0 +1,8 @@
+* text=auto
+
+# Shell scripts & Linux NetworkManager dispatcher hooks MUST stay LF
+*.sh text eol=lf
+linux/90-eepis-portal text eol=lf
+
+# PowerShell scripts
+*.ps1 text eol=crlf

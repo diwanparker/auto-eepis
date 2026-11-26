@@ -1,0 +1,33 @@
+#!/bin/sh
+# NetworkManager dispatcher hook: /etc/NetworkManager/dispatcher.d/90-eepis-portal
+# $1 = interface, $2 = event (up | dhcp4-change | connectivity-change)
+
+set -u
+
+IFACE="${1:-}"
+EVENT="${2:-}"
+EXPECTED_SSID="${AUTO_EEPIS_SSID:-eepiswlan}"
+LOGIN_SCRIPT="/usr/local/lib/auto-eepis/eepis-login.sh"
+
+[ -x "$LOGIN_SCRIPT" ] || exit 0
+
+case "$EVENT" in
+    up|dhcp4-change)
+        [ "${CONNECTION_ID:-}" = "$EXPECTED_SSID" ] || exit 0
+        ;;
+    connectivity-change)
+        [ "${CONNECTIVITY_STATE:-}" = "PORTAL" ] || exit 0
+        ;;
+    *)
+        exit 0
+        ;;
+esac
+
+# Run asynchronously so NetworkManager dispatcher never stalls.
+if [ -n "$IFACE" ] && [ "$IFACE" != "none" ]; then
+    ( sleep 2; "$LOGIN_SCRIPT" --iface "$IFACE" ) </dev/null >/dev/null 2>&1 &
+else
+    ( sleep 2; "$LOGIN_SCRIPT" ) </dev/null >/dev/null 2>&1 &
+fi
+
+exit 0
