@@ -269,6 +269,8 @@ try {
     $batDisallow = $xmlDoc.SelectSingleNode('//t:Settings/t:DisallowStartIfOnBatteries', $ns).InnerText
     $multi = $xmlDoc.SelectSingleNode('//t:Settings/t:MultipleInstancesPolicy', $ns).InnerText
     $runLevel = $xmlDoc.SelectSingleNode('//t:Principal/t:RunLevel', $ns).InnerText
+    $execCmd = $xmlDoc.SelectSingleNode('//t:Actions/t:Exec/t:Command', $ns).InnerText
+    $execArgs = $xmlDoc.SelectSingleNode('//t:Actions/t:Exec/t:Arguments', $ns).InnerText
 
     Assert-True ($subText -match 'EventID=8001' -and $subText -match "Data\[@Name='SSID'\]='eepiswlan'") 'Test 5a: Task XML filters EventID 8001 & SSID eepiswlan' $subText
     Assert-True ($subText -match 'Microsoft-Windows-NCSI' -and $subText -match 'EventID=4038') 'Test 5b: Task XML includes NCSI EventID 4038 (Hotspot detected)' $subText
@@ -276,6 +278,7 @@ try {
     Assert-True ($batDisallow -eq 'false') 'Test 5d: Task XML allows running on laptop battery' "got=$batDisallow"
     Assert-True ($multi -eq 'IgnoreNew') 'Test 5e: Task XML sets MultipleInstancesPolicy=IgnoreNew' "got=$multi"
     Assert-True ($runLevel -eq 'LeastPrivilege') 'Test 5f: Task XML runs with LeastPrivilege (no UAC needed)' "got=$runLevel"
+    Assert-True ($execCmd -match 'wscript\.exe$' -and $execArgs -match '//B //Nologo' -and $execArgs -match 'run-hidden\.vbs') 'Test 5g: Task XML launches via wscript.exe + run-hidden.vbs (zero console flash)' "$execCmd $execArgs"
 
     # --- Test 6: End-to-end setup.ps1 install (ACL + copy + task) and uninstall without admin ---
     $e2eDir = Join-Path $tempRoot 'e2e-data'
@@ -291,7 +294,7 @@ try {
         Assert-True ($r6i.ExitCode -eq 0) 'Test 6a: setup.ps1 install succeeds without SeSecurityPrivilege' "exit=$($r6i.ExitCode)"
         Assert-True ($aclCheck.AreAccessRulesProtected -and $rules.Count -eq 2) 'Test 6b: DataDir ACL protected with exactly 2 rules (user + SYSTEM)' "protected=$($aclCheck.AreAccessRulesProtected) count=$($rules.Count)"
         Assert-True ($null -ne $taskObj -and $taskObj.Triggers.Count -eq 3) 'Test 6c: Scheduled task registered with 3 triggers'
-        Assert-True (Test-Path -LiteralPath (Join-Path $e2eDir 'eepis-login.ps1')) 'Test 6d: eepis-login.ps1 copied to DataDir'
+        Assert-True ((Test-Path -LiteralPath (Join-Path $e2eDir 'eepis-login.ps1')) -and (Test-Path -LiteralPath (Join-Path $e2eDir 'run-hidden.vbs'))) 'Test 6d: eepis-login.ps1 and run-hidden.vbs copied to DataDir'
 
         $r6u = Invoke-ScriptProcess -ScriptPath $setupScript -Arguments @('-TaskName', $e2eTask, '-DataDir', $e2eDir, '-Uninstall', '-PurgeData')
         $taskAfter = Get-ScheduledTask -TaskName $e2eTask -ErrorAction SilentlyContinue
@@ -320,7 +323,7 @@ try {
     $xml7d = [xml]$r7d.Output
     $sub7d = $xml7d.SelectSingleNode('//t:EventTrigger/t:Subscription', $ns).InnerText
     $args7d = $xml7d.SelectSingleNode('//t:Actions/t:Exec/t:Arguments', $ns).InnerText
-    Assert-True ($sub7d -match "SSID'\]='MyCampusNet'" -and $args7d -match '-ExpectedSsid "MyCampusNet"') 'Test 7d: Custom ExpectedSsid propagated to both EventTrigger and script Arguments' "args=$args7d"
+    Assert-True ($sub7d -match "SSID'\]='MyCampusNet'" -and $args7d -match '"MyCampusNet"$') 'Test 7d: Custom ExpectedSsid propagated to both EventTrigger and launcher Arguments' "args=$args7d"
 
     Write-Host "`nSummary: $passed passed, $failed failed." -ForegroundColor $(if ($failed -eq 0) { 'Green' } else { 'Red' })
     if ($failed -gt 0) { exit 1 }

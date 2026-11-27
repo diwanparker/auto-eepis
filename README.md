@@ -160,8 +160,9 @@ Cukup matikan lalu nyalakan Wi-Fi 1 detik di HP — hook netlink langsung login 
 auto-eepis/
 ├── windows/
 │   ├── eepis-login.ps1      # Script login utama Windows
+│   ├── run-hidden.vbs       # Launcher GUI (wscript.exe) agar tanpa kedipan terminal
 │   ├── setup.ps1            # Installer, status, dan uninstaller Windows
-│   └── test-eepis.ps1       # Automated test suite Windows (30 test)
+│   └── test-eepis.ps1       # Automated test suite Windows (31 test)
 ├── linux/
 │   ├── eepis-login.sh       # Script login utama Linux (POSIX sh)
 │   ├── 90-eepis-portal      # Hook NetworkManager dispatcher

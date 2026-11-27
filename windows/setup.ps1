@@ -37,7 +37,9 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $Script:SourceScript = Join-Path $PSScriptRoot 'eepis-login.ps1'
+$Script:SourceLauncher = Join-Path $PSScriptRoot 'run-hidden.vbs'
 $Script:InstalledScript = Join-Path $DataDir 'eepis-login.ps1'
+$Script:InstalledLauncher = Join-Path $DataDir 'run-hidden.vbs'
 $Script:CredentialPath = Join-Path $DataDir 'cred.xml'
 $Script:LogPath = Join-Path $DataDir 'login.log'
 $Script:LogonDelay = 'PT5S'
@@ -45,6 +47,7 @@ $Script:ExecutionLimit = 'PT2M'
 
 function Build-ScheduledTaskXml {
     param(
+        [Parameter(Mandatory = $true)][string]$LauncherPath,
         [Parameter(Mandatory = $true)][string]$ScriptPath,
         [Parameter(Mandatory = $true)][string]$Ssid,
         [Parameter(Mandatory = $true)][string]$UserId
@@ -56,9 +59,10 @@ function Build-ScheduledTaskXml {
     $escapedWlanSub = [System.Security.SecurityElement]::Escape($wlanSubRaw)
     $ncsiSubRaw = "<QueryList><Query Id=`"0`" Path=`"Microsoft-Windows-NCSI/Operational`"><Select Path=`"Microsoft-Windows-NCSI/Operational`">*[System[Provider[@Name='Microsoft-Windows-NCSI'] and EventID=4038]]</Select></Query></QueryList>"
     $escapedNcsiSub = [System.Security.SecurityElement]::Escape($ncsiSubRaw)
-    $psExe = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $escapedExe = [System.Security.SecurityElement]::Escape($psExe)
-    $argsRaw = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ScriptPath`" -ExpectedSsid `"$Ssid`""
+    # Launch PowerShell via GUI-subsystem wscript.exe to eliminate console window flash.
+    $wscriptExe = Join-Path $env:WINDIR 'System32\wscript.exe'
+    $escapedExe = [System.Security.SecurityElement]::Escape($wscriptExe)
+    $argsRaw = "//B //Nologo `"$LauncherPath`" `"$ScriptPath`" `"$Ssid`""
     $escapedArgs = [System.Security.SecurityElement]::Escape($argsRaw)
 
     return @"
@@ -226,12 +230,16 @@ function Install-AutoLogin {
     if (-not (Test-Path -LiteralPath $Script:SourceScript)) {
         throw "Source script not found at '$Script:SourceScript'."
     }
+    if (-not (Test-Path -LiteralPath $Script:SourceLauncher)) {
+        throw "Hidden launcher not found at '$Script:SourceLauncher'."
+    }
 
     if (-not (Test-Path -LiteralPath $DataDir)) {
         New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
     }
     Set-PrivateDirectoryAcl -Path $DataDir
     Copy-Item -LiteralPath $Script:SourceScript -Destination $Script:InstalledScript -Force
+    Copy-Item -LiteralPath $Script:SourceLauncher -Destination $Script:InstalledLauncher -Force
 
     if ($KeepCredential -and (Test-Path -LiteralPath $Script:CredentialPath)) {
         Write-Host "Kept existing encrypted credentials at '$Script:CredentialPath'." -ForegroundColor DarkGray
@@ -240,7 +248,7 @@ function Install-AutoLogin {
     }
 
     $currentUserId = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-    $taskXml = Build-ScheduledTaskXml -ScriptPath $Script:InstalledScript -Ssid $ExpectedSsid -UserId $currentUserId
+    $taskXml = Build-ScheduledTaskXml -LauncherPath $Script:InstalledLauncher -ScriptPath $Script:InstalledScript -Ssid $ExpectedSsid -UserId $currentUserId
     Register-ScheduledTask -TaskName $TaskName -Xml $taskXml -Force | Out-Null
 
     Write-Host ""
@@ -256,7 +264,7 @@ function Install-AutoLogin {
 switch ($PSCmdlet.ParameterSetName) {
     'ExportTaskXml' {
         $uid = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-        Write-Output (Build-ScheduledTaskXml -ScriptPath $Script:InstalledScript -Ssid $ExpectedSsid -UserId $uid)
+        Write-Output (Build-ScheduledTaskXml -LauncherPath $Script:InstalledLauncher -ScriptPath $Script:InstalledScript -Ssid $ExpectedSsid -UserId $uid)
     }
     'Status'    { Show-SetupStatus }
     'Uninstall' { Uninstall-AutoLogin }
